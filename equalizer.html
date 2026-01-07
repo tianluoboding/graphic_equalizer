@@ -1,0 +1,1480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Graphic Equalizer with Hand Control</title>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <style>
+        :root {
+            --bg-primary: #0a0a0f;
+            --bg-secondary: #1a1a2e;
+            --bg-tertiary: #0f0f1a;
+            --accent-1: #00f5d4;
+            --accent-2: #00bbf9;
+            --accent-3: #9b5de5;
+            --accent-4: #f15bb5;
+            --text-primary: #ffffff;
+            --text-secondary: #888888;
+            --text-muted: #555555;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            min-height: 100vh;
+            background: linear-gradient(135deg, var(--bg-primary) 0%, var(--bg-secondary) 50%, var(--bg-tertiary) 100%);
+            font-family: 'Outfit', sans-serif;
+            color: var(--text-primary);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .app-container {
+            display: flex;
+            flex: 1;
+            padding: 20px;
+            gap: 20px;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 280px;
+            background: linear-gradient(180deg, rgba(13, 13, 21, 0.95) 0%, rgba(21, 21, 32, 0.95) 100%);
+            border-radius: 16px;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+            max-height: calc(100vh - 40px);
+            overflow-y: auto;
+        }
+
+        .sidebar-section {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .section-title {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.15em;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        /* Camera Section */
+        .camera-container {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 4/3;
+            border-radius: 12px;
+            overflow: hidden;
+            background: #000;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .camera-container video {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+        }
+
+        .camera-container canvas {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            transform: scaleX(-1);
+        }
+
+        .camera-btn {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            background: linear-gradient(135deg, #1e1e2e 0%, #2a2a3e 100%);
+            color: var(--accent-3);
+            border: 2px solid var(--accent-3);
+        }
+
+        .camera-btn:hover {
+            background: var(--accent-3);
+            color: var(--bg-primary);
+            box-shadow: 0 0 20px rgba(155, 93, 229, 0.4);
+        }
+
+        .camera-btn.active {
+            background: var(--accent-3);
+            color: white;
+        }
+
+        .hand-indicator {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 14px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+        }
+
+        .hand-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .hand-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ff4757;
+            transition: background 0.3s ease;
+        }
+
+        .hand-dot.detected {
+            background: #2ed573;
+            box-shadow: 0 0 10px #2ed573;
+        }
+
+        .position-bar {
+            width: 100%;
+            height: 24px;
+            background: linear-gradient(90deg, #ff6b6b 0%, #feca57 25%, #54a0ff 50%, #5f27cd 75%, #00d2d3 100%);
+            border-radius: 12px;
+            position: relative;
+            margin-top: 8px;
+            overflow: hidden;
+        }
+
+        .position-bar::before {
+            content: 'BASS';
+            position: absolute;
+            left: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 0.6rem;
+            color: rgba(0,0,0,0.6);
+            font-weight: 700;
+        }
+
+        .position-bar::after {
+            content: 'HIGHS';
+            position: absolute;
+            right: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 0.6rem;
+            color: rgba(0,0,0,0.6);
+            font-weight: 700;
+        }
+
+        .position-marker {
+            position: absolute;
+            top: 2px;
+            bottom: 2px;
+            width: 4px;
+            background: white;
+            border-radius: 2px;
+            box-shadow: 0 0 10px white, 0 0 20px white;
+            transition: left 0.1s ease-out;
+            left: 50%;
+        }
+
+        .volume-bar-container {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 8px;
+        }
+
+        .volume-bar-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.55rem;
+            color: var(--text-muted);
+            width: 30px;
+        }
+
+        .volume-bar {
+            flex: 1;
+            height: 20px;
+            background: linear-gradient(90deg, #1a1a25 0%, #2a2a35 100%);
+            border-radius: 10px;
+            position: relative;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .volume-bar-fill {
+            position: absolute;
+            left: 0;
+            top: 2px;
+            bottom: 2px;
+            background: linear-gradient(90deg, #ff4757 0%, #ffa502 30%, #2ed573 70%, #2ed573 100%);
+            border-radius: 8px;
+            transition: width 0.1s ease-out;
+            width: 80%;
+            box-shadow: 0 0 10px rgba(46, 213, 115, 0.5);
+        }
+
+        .volume-bar-text {
+            position: absolute;
+            right: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.55rem;
+            color: white;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+        }
+
+        /* Instrument Controls */
+        .instrument-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.02);
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.03);
+            transition: all 0.3s ease;
+        }
+
+        .instrument-item:hover {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: rgba(255, 255, 255, 0.08);
+        }
+
+        .instrument-item.muted {
+            opacity: 0.4;
+        }
+
+        .instrument-item.boosted {
+            border-color: var(--accent-1);
+            box-shadow: 0 0 15px rgba(0, 245, 212, 0.2);
+        }
+
+        .instrument-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            flex-shrink: 0;
+        }
+
+        .instrument-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .instrument-name {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .instrument-freq {
+            font-size: 0.6rem;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .instrument-controls {
+            display: flex;
+            gap: 4px;
+        }
+
+        .ctrl-btn {
+            width: 24px;
+            height: 24px;
+            border: none;
+            border-radius: 4px;
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text-secondary);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.55rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .ctrl-btn:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .ctrl-btn.active {
+            background: var(--accent-1);
+            color: var(--bg-primary);
+        }
+
+        .ctrl-btn.mute-btn.active {
+            background: #ff4757;
+            color: white;
+        }
+
+        .ctrl-btn.solo-btn.active {
+            background: #ffd93d;
+            color: var(--bg-primary);
+        }
+
+        /* Volume Slider for instruments */
+        .instrument-volume {
+            width: 100%;
+            margin-top: 6px;
+        }
+
+        .volume-slider {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 3px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 2px;
+            outline: none;
+        }
+
+        .volume-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 10px;
+            height: 10px;
+            background: var(--accent-1);
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 6px var(--accent-1);
+        }
+
+        /* Color Themes */
+        .theme-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+        }
+
+        .theme-btn {
+            aspect-ratio: 1;
+            border: 2px solid transparent;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .theme-btn:hover {
+            transform: scale(1.05);
+        }
+
+        .theme-btn.active {
+            border-color: var(--text-primary);
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.3);
+        }
+
+        .theme-btn::after {
+            content: attr(data-name);
+            position: absolute;
+            bottom: 2px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.45rem;
+            color: rgba(255, 255, 255, 0.8);
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+            white-space: nowrap;
+        }
+
+        .theme-neon { background: linear-gradient(135deg, #00f5d4, #9b5de5, #f15bb5); }
+        .theme-sunset { background: linear-gradient(135deg, #ff6b35, #f7931e, #ffcc02); }
+        .theme-ocean { background: linear-gradient(135deg, #0077b6, #00b4d8, #90e0ef); }
+        .theme-forest { background: linear-gradient(135deg, #2d6a4f, #40916c, #95d5b2); }
+        .theme-fire { background: linear-gradient(135deg, #dc2f02, #e85d04, #faa307); }
+        .theme-mono { background: linear-gradient(135deg, #333, #666, #999); }
+
+        /* Main Content */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+
+        h1 {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 2rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            margin-bottom: 8px;
+            background: linear-gradient(90deg, var(--accent-1), var(--accent-2), var(--accent-3), var(--accent-4));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .subtitle {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            margin-bottom: 30px;
+            letter-spacing: 0.1em;
+        }
+
+        .controls {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .file-input-wrapper {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .file-input-wrapper input[type="file"] {
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            cursor: pointer;
+            width: 100%;
+            height: 100%;
+        }
+
+        .file-btn, .play-btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .file-btn {
+            background: linear-gradient(135deg, #1e1e2e 0%, #2a2a3e 100%);
+            color: var(--accent-1);
+            border: 2px solid var(--accent-1);
+        }
+
+        .file-btn:hover {
+            background: var(--accent-1);
+            color: var(--bg-primary);
+            box-shadow: 0 0 25px rgba(0, 245, 212, 0.4);
+        }
+
+        .play-btn {
+            background: linear-gradient(135deg, var(--accent-3) 0%, var(--accent-4) 100%);
+            color: #fff;
+            border: none;
+            min-width: 100px;
+        }
+
+        .play-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 25px rgba(155, 93, 229, 0.5);
+        }
+
+        .play-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .song-name {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            max-width: 300px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            margin-bottom: 20px;
+        }
+
+        /* Master Volume */
+        .master-volume {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .master-volume label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+        }
+
+        .master-volume input[type="range"] {
+            -webkit-appearance: none;
+            width: 80px;
+            height: 4px;
+            background: #333;
+            border-radius: 2px;
+            outline: none;
+        }
+
+        .master-volume input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 12px;
+            height: 12px;
+            background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 8px var(--accent-1);
+        }
+
+        /* Visualizer */
+        .visualizer-container {
+            background: linear-gradient(180deg, #0d0d15 0%, #151520 100%);
+            border-radius: 16px;
+            padding: 30px;
+            box-shadow: 
+                0 15px 50px rgba(0, 0, 0, 0.4),
+                inset 0 1px 0 rgba(255, 255, 255, 0.05);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .visualizer-container::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, var(--accent-1), var(--accent-3), transparent);
+        }
+
+        .equalizer-wrapper {
+            display: flex;
+            align-items: flex-end;
+        }
+
+        .db-scale {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            height: 320px;
+            padding-right: 12px;
+            border-right: 1px solid #333;
+            margin-right: 12px;
+        }
+
+        .db-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.6rem;
+            color: var(--text-muted);
+            text-align: right;
+            width: 35px;
+        }
+
+        .db-label.highlight {
+            color: var(--accent-1);
+        }
+
+        #equalizer {
+            display: flex;
+            align-items: flex-end;
+            gap: 6px;
+            height: 320px;
+            padding-bottom: 50px;
+            position: relative;
+        }
+
+        .band {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .bar-container {
+            width: 40px;
+            height: 270px;
+            background: linear-gradient(180deg, #1a1a25 0%, #0d0d15 100%);
+            border-radius: 4px;
+            position: relative;
+            overflow: hidden;
+            border: 1px solid #252530;
+        }
+
+        .bar {
+            position: absolute;
+            bottom: 0;
+            left: 2px;
+            right: 2px;
+            border-radius: 2px;
+            transition: height 0.05s ease-out;
+            box-shadow: 0 0 15px currentColor;
+        }
+
+        .peak-indicator {
+            position: absolute;
+            left: 2px;
+            right: 2px;
+            height: 2px;
+            background: #fff;
+            border-radius: 1px;
+            transition: bottom 0.1s ease-out;
+            box-shadow: 0 0 8px #fff;
+        }
+
+        .freq-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.55rem;
+            color: var(--text-muted);
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .status {
+            margin-top: 20px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-align: center;
+        }
+
+        .status.active {
+            color: var(--accent-1);
+        }
+
+        /* Hand control mode indicator */
+        .hand-control-mode {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 12px 20px;
+            background: rgba(155, 93, 229, 0.9);
+            border-radius: 30px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: white;
+            display: none;
+            align-items: center;
+            gap: 10px;
+            box-shadow: 0 5px 20px rgba(155, 93, 229, 0.5);
+            z-index: 100;
+        }
+
+        .hand-control-mode.active {
+            display: flex;
+        }
+
+        .hand-control-mode .wave {
+            animation: wave 1s ease-in-out infinite;
+        }
+
+        @keyframes wave {
+            0%, 100% { transform: rotate(0deg); }
+            25% { transform: rotate(20deg); }
+            75% { transform: rotate(-20deg); }
+        }
+
+        /* Processing note */
+        .processing-note {
+            font-size: 0.6rem;
+            color: var(--text-muted);
+            text-align: center;
+            padding: 6px;
+            background: rgba(255, 255, 255, 0.02);
+            border-radius: 6px;
+            line-height: 1.4;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .loading {
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        /* Responsive */
+        @media (max-width: 1200px) {
+            .app-container {
+                flex-direction: column;
+            }
+            .sidebar {
+                width: 100%;
+                max-height: none;
+                flex-direction: row;
+                flex-wrap: wrap;
+            }
+            .sidebar-section {
+                flex: 1;
+                min-width: 200px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="hand-control-mode" id="handControlMode">
+        <span class="wave">👋</span>
+        <span>Hand Control Active</span>
+    </div>
+
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <!-- Camera Control -->
+            <div class="sidebar-section">
+                <h3 class="section-title">📷 Hand Control</h3>
+                <div class="camera-container" id="cameraContainer">
+                    <video id="videoInput" playsinline></video>
+                    <canvas id="canvasOutput"></canvas>
+                </div>
+                <button class="camera-btn" id="cameraBtn">Enable Camera</button>
+                <div class="hand-indicator">
+                    <div class="hand-status">
+                        <div class="hand-dot" id="handDot"></div>
+                        <span id="handStatusText">No hand detected</span>
+                    </div>
+                </div>
+                <div class="position-bar">
+                    <div class="position-marker" id="positionMarker"></div>
+                </div>
+                <div class="volume-bar-container">
+                    <span class="volume-bar-label">VOL</span>
+                    <div class="volume-bar">
+                        <div class="volume-bar-fill" id="volumeBarFill"></div>
+                        <span class="volume-bar-text" id="volumeBarText">80%</span>
+                    </div>
+                </div>
+                <p class="processing-note">
+                    ← Left = BASS | Right = HIGHS →<br>
+                    ↑ Up = LOUD | Down = QUIET ↓
+                </p>
+            </div>
+
+            <div class="sidebar-section">
+                <h3 class="section-title">🎛️ Frequency Bands</h3>
+                <p class="processing-note">
+                    <strong>M</strong> = Mute | <strong>S</strong> = Solo
+                </p>
+                <div id="instrumentList"></div>
+            </div>
+
+            <div class="sidebar-section">
+                <h3 class="section-title">🎨 Color Theme</h3>
+                <div class="theme-grid">
+                    <button class="theme-btn theme-neon active" data-theme="neon" data-name="Neon"></button>
+                    <button class="theme-btn theme-sunset" data-theme="sunset" data-name="Sunset"></button>
+                    <button class="theme-btn theme-ocean" data-theme="ocean" data-name="Ocean"></button>
+                    <button class="theme-btn theme-forest" data-theme="forest" data-name="Forest"></button>
+                    <button class="theme-btn theme-fire" data-theme="fire" data-name="Fire"></button>
+                    <button class="theme-btn theme-mono" data-theme="mono" data-name="Mono"></button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <h1>GRAPHIC EQUALIZER</h1>
+            <p class="subtitle">16-BAND SPECTRUM ANALYZER • HAND GESTURE CONTROL</p>
+
+            <div class="controls">
+                <div class="file-input-wrapper">
+                    <button class="file-btn">SELECT AUDIO</button>
+                    <input type="file" id="audioFile" accept="audio/*">
+                </div>
+                <button class="play-btn" id="playBtn" disabled>PLAY</button>
+                <div class="master-volume">
+                    <label>MASTER</label>
+                    <input type="range" id="masterVolume" min="0" max="1" step="0.01" value="0.8">
+                </div>
+            </div>
+
+            <p class="song-name" id="songName">No file selected</p>
+
+            <div class="visualizer-container">
+                <div class="equalizer-wrapper">
+                    <div class="db-scale" id="dbScale"></div>
+                    <div id="equalizer"></div>
+                </div>
+            </div>
+
+            <p class="status" id="status">Load an audio file to begin</p>
+        </main>
+    </div>
+
+    <script>
+        // ============ HAND TRACKING ============
+        let handTrackingEnabled = false;
+        let hands = null;
+        let camera = null;
+        let handPosition = 0.5; // 0 = left (bass), 1 = right (highs)
+        let handVolume = 0.8; // Volume controlled by vertical position
+
+        async function initHandTracking() {
+            const videoElement = document.getElementById('videoInput');
+            const canvasElement = document.getElementById('canvasOutput');
+            const canvasCtx = canvasElement.getContext('2d');
+
+            // Initialize MediaPipe Hands
+            hands = new Hands({
+                locateFile: (file) => {
+                    return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+                }
+            });
+
+            hands.setOptions({
+                maxNumHands: 1,
+                modelComplexity: 1,
+                minDetectionConfidence: 0.7,
+                minTrackingConfidence: 0.5
+            });
+
+            hands.onResults((results) => {
+                // Set canvas size to match video
+                canvasElement.width = videoElement.videoWidth;
+                canvasElement.height = videoElement.videoHeight;
+
+                // Draw camera feed
+                canvasCtx.save();
+                canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+                canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+                if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                    const landmarks = results.multiHandLandmarks[0];
+                    
+                    // Draw hand landmarks
+                    drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, {color: '#00f5d4', lineWidth: 2});
+                    drawLandmarks(canvasCtx, landmarks, {color: '#f15bb5', lineWidth: 1, radius: 3});
+
+                    // Get palm center using landmark 9 (middle finger base)
+                    const palmX = landmarks[9].x;
+                    const palmY = landmarks[9].y;
+                    
+                    // REVERSED: left = bass (0), right = highs (1)
+                    // Since camera is mirrored, we invert X so right hand movement = right on screen = highs
+                    handPosition = 1 - palmX;
+                    
+                    // Vertical position controls volume: top = loud, bottom = quiet
+                    // palmY: 0 = top of frame, 1 = bottom of frame
+                    // Map to volume: top (0.0) -> volume 1.0, bottom (1.0) -> volume 0.0
+                    handVolume = Math.max(0, Math.min(1, 1 - palmY));
+                    
+                    // Update UI
+                    document.getElementById('handDot').classList.add('detected');
+                    document.getElementById('handStatusText').textContent = 'Hand detected!';
+                    document.getElementById('positionMarker').style.left = `${handPosition * 100}%`;
+                    document.getElementById('handControlMode').classList.add('active');
+                    
+                    // Update volume bar
+                    document.getElementById('volumeBarFill').style.width = `${handVolume * 100}%`;
+                    document.getElementById('volumeBarText').textContent = `${Math.round(handVolume * 100)}%`;
+                    
+                    // Update master volume slider to show current hand-controlled volume
+                    document.getElementById('masterVolume').value = handVolume;
+                    
+                    // Apply hand position to frequency bands and volume
+                    applyHandControl(handPosition, handVolume);
+                } else {
+                    document.getElementById('handDot').classList.remove('detected');
+                    document.getElementById('handStatusText').textContent = 'No hand detected';
+                    document.getElementById('handControlMode').classList.remove('active');
+                }
+
+                canvasCtx.restore();
+            });
+
+            // Start camera
+            camera = new Camera(videoElement, {
+                onFrame: async () => {
+                    await hands.send({image: videoElement});
+                },
+                width: 320,
+                height: 240
+            });
+
+            await camera.start();
+            handTrackingEnabled = true;
+            document.getElementById('cameraBtn').textContent = 'Disable Camera';
+            document.getElementById('cameraBtn').classList.add('active');
+        }
+
+        function stopHandTracking() {
+            if (camera) {
+                camera.stop();
+                camera = null;
+            }
+            handTrackingEnabled = false;
+            document.getElementById('cameraBtn').textContent = 'Enable Camera';
+            document.getElementById('cameraBtn').classList.remove('active');
+            document.getElementById('handDot').classList.remove('detected');
+            document.getElementById('handStatusText').textContent = 'Camera disabled';
+            document.getElementById('handControlMode').classList.remove('active');
+            
+            // Clear canvas
+            const canvas = document.getElementById('canvasOutput');
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Reset all volumes to 1
+            resetHandControl();
+        }
+
+        function applyHandControl(position, volumeMultiplier = 1) {
+            // position: 0 = full left (bass), 1 = full right (highs)
+            // volumeMultiplier: controlled by vertical hand position (0 to 1)
+            
+            // Apply master volume from hand vertical position
+            if (masterGain) {
+                masterGain.gain.setTargetAtTime(volumeMultiplier, audioContext.currentTime, 0.05);
+            }
+            
+            const bandCount = instruments.length;
+            
+            instruments.forEach((inst, index) => {
+                const gain = instrumentGains[inst.id];
+                if (!gain) return;
+                
+                // Check if manually muted or soloed
+                const state = instrumentStates[inst.id];
+                if (state.muted) return;
+                
+                const anySolo = Object.values(instrumentStates).some(s => s.solo);
+                if (anySolo && !state.solo) return;
+                
+                // Calculate band position (0 to 1 where 0 = lowest freq band)
+                const bandPosition = index / (bandCount - 1);
+                
+                // Calculate volume based on hand position
+                // When hand is left (position ~0), boost low bands (bandPosition ~0)
+                // When hand is right (position ~1), boost high bands (bandPosition ~1)
+                
+                // Use a gaussian-like distribution centered on hand position
+                const distance = Math.abs(bandPosition - position);
+                const sigma = 0.35; // Width of the active region
+                const volume = Math.exp(-(distance * distance) / (2 * sigma * sigma));
+                
+                // Apply with minimum floor so nothing goes completely silent
+                const finalVolume = 0.1 + (volume * 0.9) * state.volume;
+                
+                gain.gain.setTargetAtTime(finalVolume, audioContext.currentTime, 0.05);
+                
+                // Update UI - highlight active bands
+                const item = document.getElementById(`inst-${inst.id}`);
+                if (volume > 0.5) {
+                    item.classList.add('boosted');
+                } else {
+                    item.classList.remove('boosted');
+                }
+                
+                // Update volume slider visual
+                const slider = document.querySelector(`.volume-slider[data-inst="${inst.id}"]`);
+                if (slider) {
+                    slider.style.opacity = 0.3 + volume * 0.7;
+                }
+            });
+        }
+
+        function resetHandControl() {
+            instruments.forEach((inst) => {
+                const gain = instrumentGains[inst.id];
+                const state = instrumentStates[inst.id];
+                if (gain && !state.muted) {
+                    gain.gain.setTargetAtTime(state.volume, audioContext.currentTime, 0.1);
+                }
+                const item = document.getElementById(`inst-${inst.id}`);
+                if (item) item.classList.remove('boosted');
+                const slider = document.querySelector(`.volume-slider[data-inst="${inst.id}"]`);
+                if (slider) slider.style.opacity = 1;
+            });
+        }
+
+        // Camera toggle button
+        document.getElementById('cameraBtn').addEventListener('click', () => {
+            if (handTrackingEnabled) {
+                stopHandTracking();
+            } else {
+                initHandTracking();
+            }
+        });
+
+        // ============ AUDIO PROCESSING ============
+        let audioContext;
+        let analyser;
+        let masterGain;
+        let audioElement;
+        let isPlaying = false;
+        let animationId;
+        let sourceConnected = false;
+
+        // Instrument/frequency band definitions (non-overlapping bands)
+        const instruments = [
+            { id: 'sub', name: 'Sub Bass', icon: '🔊', freqLow: 20, freqHigh: 80, color: '#ff6b6b' },
+            { id: 'bass', name: 'Bass', icon: '🎸', freqLow: 80, freqHigh: 250, color: '#feca57' },
+            { id: 'lowmid', name: 'Low Mids', icon: '🥁', freqLow: 250, freqHigh: 500, color: '#ff9ff3' },
+            { id: 'mids', name: 'Mids/Vocals', icon: '🎤', freqLow: 500, freqHigh: 2000, color: '#54a0ff' },
+            { id: 'highmid', name: 'High Mids', icon: '🎹', freqLow: 2000, freqHigh: 6000, color: '#5f27cd' },
+            { id: 'highs', name: 'Highs/Air', icon: '✨', freqLow: 6000, freqHigh: 20000, color: '#00d2d3' }
+        ];
+
+        // Filter nodes and gains
+        const instrumentFilters = {};
+        const instrumentGains = {};
+        const instrumentStates = {};
+
+        // Color themes
+        const themes = {
+            neon: ['#00f5d4', '#00e5c7', '#00d4ba', '#00c4ad', '#00bbf9', '#33a1f5', '#6687f1', '#996ded', '#9b5de5', '#a855e0', '#b54ddb', '#c245d6', '#f15bb5', '#f4509e', '#f74587', '#fa3a70'],
+            sunset: ['#ff6b35', '#ff7b3d', '#ff8b45', '#ff9b4d', '#f7931e', '#f9a326', '#fbb32e', '#fdc336', '#ffcc02', '#ffd633', '#ffe066', '#ffeb99', '#fff5cc', '#fffae6', '#fff0d1', '#ffe5bc'],
+            ocean: ['#03045e', '#023e8a', '#0077b6', '#0096c7', '#00b4d8', '#48cae4', '#90e0ef', '#ade8f4', '#caf0f8', '#b5e2fa', '#a0d4ed', '#8bc6e0', '#76b8d3', '#61aac6', '#4c9cb9', '#378eac'],
+            forest: ['#1b4332', '#2d6a4f', '#40916c', '#52b788', '#74c69d', '#95d5b2', '#b7e4c7', '#d8f3dc', '#c9e4ca', '#bdd5be', '#b1c6b2', '#a5b7a6', '#99a89a', '#8d998e', '#818a82', '#757b76'],
+            fire: ['#03071e', '#370617', '#6a040f', '#9d0208', '#d00000', '#dc2f02', '#e85d04', '#f48c06', '#faa307', '#ffba08', '#ffd60a', '#ffe45e', '#fff3b0', '#ffeb99', '#ffe066', '#ffd633'],
+            mono: ['#1a1a1a', '#2a2a2a', '#3a3a3a', '#4a4a4a', '#5a5a5a', '#6a6a6a', '#7a7a7a', '#8a8a8a', '#9a9a9a', '#aaaaaa', '#bababa', '#cacaca', '#dadada', '#eaeaea', '#f5f5f5', '#ffffff']
+        };
+
+        let currentTheme = 'neon';
+
+        // 16 frequency bands
+        const frequencyBands = [
+            { freq: 20, label: '20' },
+            { freq: 32, label: '32' },
+            { freq: 50, label: '50' },
+            { freq: 80, label: '80' },
+            { freq: 125, label: '125' },
+            { freq: 200, label: '200' },
+            { freq: 315, label: '315' },
+            { freq: 500, label: '500' },
+            { freq: 800, label: '800' },
+            { freq: 1250, label: '1.25k' },
+            { freq: 2000, label: '2k' },
+            { freq: 3150, label: '3.15k' },
+            { freq: 5000, label: '5k' },
+            { freq: 8000, label: '8k' },
+            { freq: 12500, label: '12.5k' },
+            { freq: 20000, label: '20k' }
+        ];
+
+        const peaks = new Array(16).fill(0);
+        const peakDecay = 0.98;
+
+        // Initialize instrument controls UI
+        function initializeInstrumentControls() {
+            const list = document.getElementById('instrumentList');
+            
+            instruments.forEach(inst => {
+                instrumentStates[inst.id] = { muted: false, solo: false, volume: 1 };
+                
+                const item = document.createElement('div');
+                item.className = 'instrument-item';
+                item.id = `inst-${inst.id}`;
+                item.innerHTML = `
+                    <div class="instrument-icon" style="background: ${inst.color}20; color: ${inst.color}">
+                        ${inst.icon}
+                    </div>
+                    <div class="instrument-info">
+                        <div class="instrument-name">${inst.name}</div>
+                        <div class="instrument-freq">${formatFreq(inst.freqLow)} - ${formatFreq(inst.freqHigh)}</div>
+                        <div class="instrument-volume">
+                            <input type="range" class="volume-slider" data-inst="${inst.id}" min="0" max="1" step="0.01" value="1">
+                        </div>
+                    </div>
+                    <div class="instrument-controls">
+                        <button class="ctrl-btn mute-btn" data-inst="${inst.id}" title="Mute">M</button>
+                        <button class="ctrl-btn solo-btn" data-inst="${inst.id}" title="Solo">S</button>
+                    </div>
+                `;
+                list.appendChild(item);
+            });
+
+            // Event listeners
+            document.querySelectorAll('.mute-btn').forEach(btn => {
+                btn.addEventListener('click', () => toggleMute(btn.dataset.inst));
+            });
+
+            document.querySelectorAll('.solo-btn').forEach(btn => {
+                btn.addEventListener('click', () => toggleSolo(btn.dataset.inst));
+            });
+
+            document.querySelectorAll('.volume-slider').forEach(slider => {
+                slider.addEventListener('input', (e) => setInstrumentVolume(e.target.dataset.inst, e.target.value));
+            });
+        }
+
+        function formatFreq(freq) {
+            if (freq >= 1000) return (freq / 1000).toFixed(1) + 'k';
+            return freq + 'Hz';
+        }
+
+        function toggleMute(instId) {
+            const state = instrumentStates[instId];
+            state.muted = !state.muted;
+            
+            const btn = document.querySelector(`.mute-btn[data-inst="${instId}"]`);
+            const item = document.getElementById(`inst-${instId}`);
+            
+            btn.classList.toggle('active', state.muted);
+            item.classList.toggle('muted', state.muted);
+            
+            updateInstrumentGains();
+        }
+
+        function toggleSolo(instId) {
+            const state = instrumentStates[instId];
+            state.solo = !state.solo;
+            
+            if (state.solo) {
+                Object.keys(instrumentStates).forEach(id => {
+                    if (id !== instId) {
+                        instrumentStates[id].solo = false;
+                        document.querySelector(`.solo-btn[data-inst="${id}"]`).classList.remove('active');
+                    }
+                });
+            }
+            
+            const btn = document.querySelector(`.solo-btn[data-inst="${instId}"]`);
+            btn.classList.toggle('active', state.solo);
+            
+            updateInstrumentGains();
+        }
+
+        function setInstrumentVolume(instId, value) {
+            instrumentStates[instId].volume = parseFloat(value);
+            updateInstrumentGains();
+        }
+
+        function updateInstrumentGains() {
+            // Skip if hand tracking is active - it handles gains
+            if (handTrackingEnabled) return;
+            
+            const anySolo = Object.values(instrumentStates).some(s => s.solo);
+            
+            instruments.forEach(inst => {
+                const state = instrumentStates[inst.id];
+                const gain = instrumentGains[inst.id];
+                
+                if (gain) {
+                    let volume = state.volume;
+                    
+                    if (state.muted) {
+                        volume = 0;
+                    } else if (anySolo && !state.solo) {
+                        volume = 0;
+                    }
+                    
+                    gain.gain.setTargetAtTime(volume, audioContext.currentTime, 0.02);
+                }
+            });
+        }
+
+        // Initialize equalizer UI
+        function initializeEqualizer() {
+            const equalizer = document.getElementById('equalizer');
+            const dbScale = document.getElementById('dbScale');
+
+            const dbValues = [0, -10, -20, -30, -40, -50, -60];
+            dbValues.forEach((db, index) => {
+                const label = document.createElement('div');
+                label.className = 'db-label' + (db === 0 ? ' highlight' : '');
+                label.textContent = db + ' dB';
+                dbScale.appendChild(label);
+            });
+
+            frequencyBands.forEach((band, index) => {
+                const bandElement = document.createElement('div');
+                bandElement.className = 'band';
+
+                const barContainer = document.createElement('div');
+                barContainer.className = 'bar-container';
+
+                const bar = document.createElement('div');
+                bar.className = 'bar';
+                bar.id = `bar-${index}`;
+                updateBarColor(bar, index);
+                bar.style.height = '0%';
+
+                const peak = document.createElement('div');
+                peak.className = 'peak-indicator';
+                peak.id = `peak-${index}`;
+                peak.style.bottom = '0%';
+
+                barContainer.appendChild(bar);
+                barContainer.appendChild(peak);
+
+                const label = document.createElement('div');
+                label.className = 'freq-label';
+                label.textContent = band.label;
+
+                bandElement.appendChild(barContainer);
+                bandElement.appendChild(label);
+                equalizer.appendChild(bandElement);
+            });
+        }
+
+        function updateBarColor(bar, index) {
+            const colors = themes[currentTheme];
+            const color = colors[index];
+            bar.style.background = `linear-gradient(180deg, ${color} 0%, ${adjustColor(color, -40)} 100%)`;
+            bar.style.color = color;
+        }
+
+        function updateAllBarColors() {
+            frequencyBands.forEach((_, index) => {
+                const bar = document.getElementById(`bar-${index}`);
+                if (bar) updateBarColor(bar, index);
+            });
+        }
+
+        function adjustColor(hex, percent) {
+            const num = parseInt(hex.replace('#', ''), 16);
+            const amt = Math.round(2.55 * percent);
+            const R = Math.max(0, Math.min(255, (num >> 16) + amt));
+            const G = Math.max(0, Math.min(255, ((num >> 8) & 0x00FF) + amt));
+            const B = Math.max(0, Math.min(255, (num & 0x0000FF) + amt));
+            return '#' + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
+        }
+
+        function getFrequencyBinIndex(frequency, sampleRate, fftSize) {
+            return Math.round(frequency * fftSize / sampleRate);
+        }
+
+        function getAverageAmplitude(dataArray, startFreq, endFreq, sampleRate, fftSize) {
+            const startBin = getFrequencyBinIndex(startFreq, sampleRate, fftSize);
+            const endBin = getFrequencyBinIndex(endFreq, sampleRate, fftSize);
+            
+            let sum = 0;
+            let count = 0;
+            
+            for (let i = startBin; i <= endBin && i < dataArray.length; i++) {
+                sum += dataArray[i];
+                count++;
+            }
+            
+            return count > 0 ? sum / count : 0;
+        }
+
+        function amplitudeToDb(amplitude) {
+            if (amplitude === 0) return -60;
+            const db = 20 * Math.log10(amplitude / 255);
+            return Math.max(-60, Math.min(0, db));
+        }
+
+        function dbToPercent(db) {
+            return ((db + 60) / 60) * 100;
+        }
+
+        // Animation loop
+        function animate() {
+            if (!analyser) return;
+
+            const dataArray = new Uint8Array(analyser.frequencyBinCount);
+            analyser.getByteFrequencyData(dataArray);
+
+            const sampleRate = audioContext.sampleRate;
+            const fftSize = analyser.fftSize;
+
+            frequencyBands.forEach((band, index) => {
+                const prevFreq = index > 0 ? frequencyBands[index - 1].freq : 16;
+                const nextFreq = index < frequencyBands.length - 1 ? frequencyBands[index + 1].freq : 22000;
+                const startFreq = (prevFreq + band.freq) / 2;
+                const endFreq = (band.freq + nextFreq) / 2;
+
+                const amplitude = getAverageAmplitude(dataArray, startFreq, endFreq, sampleRate, fftSize);
+                const db = amplitudeToDb(amplitude);
+                const percent = dbToPercent(db);
+
+                const bar = document.getElementById(`bar-${index}`);
+                bar.style.height = `${percent}%`;
+
+                if (percent > peaks[index]) {
+                    peaks[index] = percent;
+                } else {
+                    peaks[index] *= peakDecay;
+                }
+
+                const peak = document.getElementById(`peak-${index}`);
+                peak.style.bottom = `${Math.max(0, peaks[index] - 1)}%`;
+            });
+
+            animationId = requestAnimationFrame(animate);
+        }
+
+        // Initialize audio
+        function initAudio() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+
+            analyser = audioContext.createAnalyser();
+            analyser.fftSize = 8192;
+            analyser.smoothingTimeConstant = 0.8;
+
+            masterGain = audioContext.createGain();
+            masterGain.gain.value = document.getElementById('masterVolume').value;
+
+            const source = audioContext.createMediaElementSource(audioElement);
+            const mergeNode = audioContext.createGain();
+            mergeNode.gain.value = 1;
+
+            instruments.forEach(inst => {
+                const highpass = audioContext.createBiquadFilter();
+                highpass.type = 'highpass';
+                highpass.frequency.value = inst.freqLow;
+                highpass.Q.value = 0.7;
+
+                const lowpass = audioContext.createBiquadFilter();
+                lowpass.type = 'lowpass';
+                lowpass.frequency.value = inst.freqHigh;
+                lowpass.Q.value = 0.7;
+
+                const highpass2 = audioContext.createBiquadFilter();
+                highpass2.type = 'highpass';
+                highpass2.frequency.value = inst.freqLow;
+                highpass2.Q.value = 0.7;
+
+                const lowpass2 = audioContext.createBiquadFilter();
+                lowpass2.type = 'lowpass';
+                lowpass2.frequency.value = inst.freqHigh;
+                lowpass2.Q.value = 0.7;
+
+                const gain = audioContext.createGain();
+                gain.gain.value = 1;
+
+                source.connect(highpass);
+                highpass.connect(lowpass);
+                lowpass.connect(highpass2);
+                highpass2.connect(lowpass2);
+                lowpass2.connect(gain);
+                gain.connect(mergeNode);
+
+                instrumentFilters[inst.id] = { highpass, lowpass, highpass2, lowpass2 };
+                instrumentGains[inst.id] = gain;
+            });
+
+            mergeNode.connect(analyser);
+            analyser.connect(masterGain);
+            masterGain.connect(audioContext.destination);
+
+            document.getElementById('masterVolume').addEventListener('input', (e) => {
+                masterGain.gain.setTargetAtTime(e.target.value, audioContext.currentTime, 0.02);
+            });
+
+            sourceConnected = true;
+        }
+
+        // Theme selection
+        document.querySelectorAll('.theme-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentTheme = btn.dataset.theme;
+                updateAllBarColors();
+                
+                const colors = themes[currentTheme];
+                document.documentElement.style.setProperty('--accent-1', colors[0]);
+                document.documentElement.style.setProperty('--accent-2', colors[4]);
+                document.documentElement.style.setProperty('--accent-3', colors[8]);
+                document.documentElement.style.setProperty('--accent-4', colors[12]);
+            });
+        });
+
+        // File input
+        document.getElementById('audioFile').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                if (audioElement) {
+                    audioElement.pause();
+                    cancelAnimationFrame(animationId);
+                }
+
+                if (sourceConnected) {
+                    audioContext.close();
+                    audioContext = null;
+                    sourceConnected = false;
+                }
+
+                audioElement = new Audio();
+                audioElement.src = URL.createObjectURL(file);
+                
+                document.getElementById('songName').textContent = file.name;
+                document.getElementById('playBtn').disabled = false;
+                document.getElementById('status').textContent = 'Ready to play';
+                document.getElementById('status').className = 'status';
+                document.getElementById('playBtn').textContent = 'PLAY';
+                isPlaying = false;
+
+                peaks.fill(0);
+
+                audioElement.addEventListener('ended', () => {
+                    isPlaying = false;
+                    document.getElementById('playBtn').textContent = 'PLAY';
+                    document.getElementById('status').textContent = 'Playback finished';
+                    document.getElementById('status').className = 'status';
+                    cancelAnimationFrame(animationId);
+                });
+            }
+        });
+
+        // Play button
+        document.getElementById('playBtn').addEventListener('click', async () => {
+            if (!audioElement) return;
+
+            if (audioContext && audioContext.state === 'suspended') {
+                await audioContext.resume();
+            }
+
+            if (isPlaying) {
+                audioElement.pause();
+                cancelAnimationFrame(animationId);
+                document.getElementById('playBtn').textContent = 'PLAY';
+                document.getElementById('status').textContent = 'Paused';
+                document.getElementById('status').className = 'status';
+            } else {
+                if (!sourceConnected) {
+                    initAudio();
+                }
+                await audioElement.play();
+                animate();
+                document.getElementById('playBtn').textContent = 'PAUSE';
+                document.getElementById('status').textContent = 'Now playing...';
+                document.getElementById('status').className = 'status active';
+            }
+            isPlaying = !isPlaying;
+        });
+
+        // Initialize on load
+        initializeInstrumentControls();
+        initializeEqualizer();
+    </script>
+</body>
+</html>
